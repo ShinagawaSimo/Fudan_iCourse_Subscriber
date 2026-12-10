@@ -1,8 +1,7 @@
 """Per-lecture state machine: prefetch → ASR → OCR drain → summarize → release.
 
-One ``LectureRunner`` instance drives one lecture from "started" to either
-"summary saved" or "deliberately skipped".  The class is single-use — make a
-new instance per lecture so error state can't leak across runs.
+Reuse one ``LectureRunner`` across the lectures in a run. When no summarizer
+is provided, each lecture finishes after transcription.
 
 Phases (named like the original ``main.process_lecture`` for diff-friendly
 log greps):
@@ -61,14 +60,16 @@ class LectureRunner:
 
     def __init__(self, client: "ICourseClient", db: "Database",
                  scheduler: "Scheduler", transcriber: "Transcriber",
-                 summarizer: "Summarizer", reporter: "Reporter"):
+                 summarizer: Summarizer | None, reporter: "Reporter"):
         self._client = client
         self._db = db
         self._scheduler = scheduler
         self._transcriber = transcriber
         self._summarizer = summarizer
         self._reporter = reporter
-        self._ppt = PPTPipeline(db, scheduler, reporter)
+        self._ppt = (
+            PPTPipeline(db, scheduler, reporter) if summarizer is not None else None
+        )
         # Official-transcript segments fetched during the prefetch decision
         # (``_needs_audio``), keyed by sub_id, so ``_get_transcript`` doesn't
         # re-fetch them one lecture later.
@@ -91,6 +92,17 @@ class LectureRunner:
         self._reporter.lecture_start(course_title, sub_title, date)
 
         existing = self._db.get_lecture(sub_id)
+        if self._ppt is None:
+            self._schedule_next(next_info)
+            transcript, _ = self._get_transcript(existing, course_id, sub_id)
+            self._release_audio(sub_id)
+            if transcript is not None:
+                self._db.clear_error(sub_id)
+                self._db.mark_processed(sub_id)
+                elapsed = time.time() - t_start
+                self._reporter.lecture_done(course_title, sub_title, elapsed)
+            return None
+
         # ── Phase A — short-circuit if a summary already exists ─────────
         if self._has_summary(existing):
             self._reporter.lecture_skip_v2_done(
@@ -190,14 +202,10 @@ class LectureRunner:
         if next_info is None:
             return
         next_course, next_sub = next_info
-        # Image prefetch is always useful; the audio download — a full
-        # ffmpeg pull of the lecture — only when the next lecture will
-        # actually be ASR-transcribed.  Both are idempotent so repeated
-        # invocations are no-ops; the audio side blocks on its semaphore
-        # until a download slot frees.
+        # Download audio only when the next lecture needs ASR.
         self._scheduler.prefetch_lecture(
             self._client, next_course, next_sub,
-            audio=self._needs_audio(next_sub),
+            audio=self._needs_audio(next_sub), images=self._ppt is not None,
         )
 
     def _needs_audio(self, sub_id: str) -> bool:

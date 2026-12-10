@@ -149,6 +149,12 @@ ASR_BACKEND = os.environ.get("ASR_BACKEND", "sensevoice").strip().lower()
 # Inference thread count.  4 fully saturates a 4-vCPU GitHub runner.
 ASR_NUM_THREADS = int(os.environ.get("ASR_NUM_THREADS", "4"))
 
+# Skip PPT processing, LLM summaries and digest email by default.
+TRANSCRIBE_ONLY = (
+    os.environ.get("TRANSCRIBE_ONLY", "").strip().lower()
+    not in ("0", "false", "no", "off")
+)
+
 # ── Scheduler concurrency knobs.  All overridable via env. ────────────────
 # image_pool: image downloads are tiny and IO-bound, 20 saturates bandwidth
 # without hammering the iCourse server.

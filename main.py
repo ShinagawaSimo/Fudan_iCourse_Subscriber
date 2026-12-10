@@ -149,7 +149,7 @@ def _enumerate_lectures(client: ICourseClient, db: Database,
 
 def _drive_lectures(client: ICourseClient, db: Database,
                     scheduler: Scheduler, transcriber: Transcriber,
-                    summarizer: Summarizer, reporter: Reporter,
+                    summarizer: Summarizer | None, reporter: Reporter,
                     all_lectures: list[tuple[str, str, dict]],
                     email_items: list) -> None:
     """Phase 2: run each lecture through LectureRunner.
@@ -308,9 +308,12 @@ def run():
     if corrected:
         print(f"  [Date] Synced {corrected} lecture date(s) from sub_title", flush=True)
     transcriber = Transcriber()
-    summarizer = Summarizer() if config.COURSE_IDS else None
+    summarizer = (
+        Summarizer() if config.COURSE_IDS and not config.TRANSCRIBE_ONLY else None
+    )
     emailer = Emailer() if (
-        config.SMTP_EMAIL and config.SMTP_PASSWORD
+        not config.TRANSCRIBE_ONLY
+        and config.SMTP_EMAIL and config.SMTP_PASSWORD and config.RECEIVER_EMAIL
     ) else None
 
     vpn = login_with_retry()
@@ -338,7 +341,8 @@ def run():
     finally:
         scheduler.shutdown()
 
-    _send_email(emailer, db, reporter, email_items)
+    if emailer is not None:
+        _send_email(emailer, db, reporter, email_items)
     reporter.run_footer()
 
 

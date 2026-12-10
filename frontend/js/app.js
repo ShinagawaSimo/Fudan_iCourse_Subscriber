@@ -390,7 +390,11 @@ document.addEventListener("alpine:init", () => {
             this.lectures = ICS.db.getLectures(cid);
           }
         }
-        this.detailView = params.detailView ?? "summary";
+        const hasSummary = this.currentLecture?.summary?.trim();
+        const hasTranscript = this.currentLecture?.transcript?.trim();
+        this.detailView = params.detailView ?? (
+          hasTranscript && !hasSummary ? "transcript" : "summary"
+        );
       }
       this.view = view;
       if (view !== "lectures") this.exportDialogOpen = false;

@@ -1,6 +1,6 @@
 # iCourse Subscriber V2
 
-自动监控复旦大学 iCourse 智慧教学平台的课程更新，对新课次的录播视频进行**语音转文字 + PPT OCR + AI 摘要**，并通过邮件推送到你的邮箱。
+自动监控复旦大学 iCourse 智慧教学平台的课程更新。默认从新课次的录播视频提取音频并转写，将文本保存到加密数据库，可在 GitHub Pages 的课程页面查看。
 
 部署在 GitHub Actions 上，每天定时运行，**零成本、免服务器、全自动**。
 
@@ -15,10 +15,9 @@
 
 1. 登录你的复旦 iCourse 账号（通过 WebVPN）
 2. 检查这两门课是否有新的录播视频
-3. 如果有：提取音频 → 语音识别 → 提取 PPT 图片 → OCR 转写 → AI 生成课程笔记
-4. 将所有新课次的笔记汇总成**一封邮件**发送给你
+3. 提取新录播的音频，通过语音识别生成转写文本
 
-邮件包含专业排版的 Markdown 渲染内容（含 LaTeX 公式渲染）。如果老师提到了作业、考试、签到、组队等重要课程事项，会在笔记开头醒目标注。
+如需为后续未处理的课次生成 PPT OCR 和 AI 课程笔记，在仓库的 **Settings → Secrets and variables → Actions → Variables** 下新建仓库变量 `TRANSCRIBE_ONLY`，将值设为 `false`。配置 SMTP 后还可以接收汇总邮件，邮件支持 Markdown 和 LaTeX 公式渲染。
 
 
 ## 快速部署（5 分钟）
@@ -31,20 +30,20 @@
 
 进入你 Fork 后的仓库，点击 **Settings → Secrets and variables → Actions → New repository secret**，逐个添加以下 Secret：
 
-| Secret 名称 | 必填 | 说明 | 示例 |
+| Secret 名称 | 使用时机 | 说明 | 示例 |
 |---|---|---|---|
 | `STUID` | ✅ | 复旦学号 | `22307110000` |
 | `UISPSW` | ✅ | UIS 统一身份认证密码 | `your_password` |
 | `UIS_TOTP_SECRET` | ✅ | 二次验证要求的动态口令（OTP）（见下） | `XXW33***********` |
 | `COURSE_IDS` | ✅ | 要监控的课程 ID，多个用英文逗号分隔 | `35472,30251` |
-| `DASHSCOPE_API_KEY` | ⬜ | ModelScope 平台 API Key | `ms-xxxxxxxx` |
-| `DEEPSEEK_API_KEY` | ⬜ | DeepSeek API Key（推荐） | `sk-xxxxxxxx` |
-| `GEMINI_API_KEY` | ⬜ | Gemini API Key | `AIza...` |
-| `SMTP_EMAIL` | ✅ | 用于发送邮件的 QQ 邮箱 | `123456@qq.com` |
-| `SMTP_PASSWORD` | ✅ | QQ 邮箱 SMTP **授权码**（不是登录密码） | `abcdefghijklmnop` |
-| `RECEIVER_EMAIL` | ✅ | 接收摘要邮件的邮箱 | `you@m.fudan.edu.com` |
+| `DASHSCOPE_API_KEY` | AI 摘要 | ModelScope 平台 API Key | `ms-xxxxxxxx` |
+| `DEEPSEEK_API_KEY` | AI 摘要 | DeepSeek API Key（推荐） | `sk-xxxxxxxx` |
+| `GEMINI_API_KEY` | AI 摘要 | Gemini API Key | `AIza...` |
+| `SMTP_EMAIL` | 邮件推送 | 用于发送邮件的 QQ 邮箱 | `123456@qq.com` |
+| `SMTP_PASSWORD` | 邮件推送 | QQ 邮箱 SMTP **授权码** | `abcdefghijklmnop` |
+| `RECEIVER_EMAIL` | 邮件推送 | 接收摘要邮件的邮箱 | `you@m.fudan.edu.com` |
 
-> 至少配置一个 LLM API Key（DASHSCOPE、DEEPSEEK 或 GEMINI）。程序按配置顺序自动回退尝试。如果需要选择其他的LLM供应商，可以在`src\runtime\config.py`路径下自定义供应商。
+> 默认转写只需前四项。启用 AI 摘要时，配置至少一个 LLM API Key。程序按配置顺序自动回退尝试。其他 LLM 供应商可在 `src/runtime/config.py` 中配置。
 
 #### 配置动态口令二次验证（TOTP）
 
@@ -63,7 +62,7 @@
 
 多门课用英文逗号隔开：`35472,30251,40123`
 
-### 第 4 步：获取 API Key
+### 第 4 步：获取 API Key（仅用于 AI 摘要）
 
 选择一个或多个模型服务商：
 
@@ -73,7 +72,7 @@
 | **DeepSeek**（`DEEPSEEK_API_KEY`） | [DeepSeek Platform](https://platform.deepseek.com/) | 注册赠额度 |
 | **Gemini**（`GEMINI_API_KEY`） | [Google AI Studio](https://aistudio.google.com/) | flash模型每日免费额度 |
 
-### 第 5 步：获取 QQ 邮箱 SMTP 授权码
+### 第 5 步：获取 QQ 邮箱 SMTP 授权码（仅用于邮件推送）
 
 1. 登录 [QQ 邮箱](https://mail.qq.com) → 设置 → 账户与安全 → 安全设置
 2. 找到「POP3/IMAP/SMTP/Exchange/CardDAV/CalDAV 服务」

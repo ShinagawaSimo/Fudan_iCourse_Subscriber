@@ -411,13 +411,10 @@ class Scheduler:
         )
 
     def prefetch_lecture(self, client, course_id: str, sub_id: str,
-                         *, audio: bool = True) -> None:
-        """Schedule image (always) + audio (optional) prefetch for a future
-        lecture.  Pass ``audio=False`` when the caller already knows
-        transcription won't read the stream (cached or official
-        transcript) — the ffmpeg download is a full pull of the lecture
-        and would otherwise hold one of the two slots for nothing."""
-        self.image_cache.schedule(client, course_id, sub_id)
+                         *, audio: bool = True, images: bool = True) -> None:
+        """Prefetch the audio and/or images needed by a future lecture."""
+        if images:
+            self.image_cache.schedule(client, course_id, sub_id)
         if audio:
             self.audio_downloader.schedule(client, course_id, sub_id)
 
